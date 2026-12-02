@@ -10,8 +10,13 @@ import 'order_details_screen.dart';
 
 class PackerDashboardScreen extends StatefulWidget {
   final StaffUser user;
+  final VoidCallback? onOrderPacked;
 
-  const PackerDashboardScreen({super.key, required this.user});
+  const PackerDashboardScreen({
+    super.key,
+    required this.user,
+    this.onOrderPacked,
+  });
 
   @override
   State<PackerDashboardScreen> createState() => _PackerDashboardScreenState();
@@ -131,6 +136,7 @@ class _PackerDashboardScreenState extends State<PackerDashboardScreen> {
       await SupabaseService.markOrderPacked(order.rawId);
 
       setState(() => order.status = PackStatus.packed);
+      widget.onOrderPacked?.call();
 
       // Trigger Android system notification confirmation
       NativeNotificationService.showNotification(

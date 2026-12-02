@@ -405,8 +405,8 @@ class PackerOrder {
     return PackerOrder(
       id: base.id,
       rawId: (orderMap['id'] ?? historyMap['order_id'])?.toString(),
-      time: formattedTime,
-      date: formattedDate,
+      time: dt != null ? formattedTime : base.time,
+      date: dt != null ? formattedDate : base.date,
       createdAt: dt ?? base.createdAt,
       items: base.items,
       totalItems: base.totalItems,
