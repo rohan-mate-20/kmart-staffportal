@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/models.dart';
+import '../services/order_monitor_service.dart';
 import '../services/supabase_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -9,8 +10,13 @@ import 'order_details_screen.dart';
 
 class PackerHistoryScreen extends StatefulWidget {
   final StaffUser? user;
+  final Listenable? refreshListenable;
 
-  const PackerHistoryScreen({super.key, this.user});
+  const PackerHistoryScreen({
+    super.key,
+    this.user,
+    this.refreshListenable,
+  });
 
   @override
   State<PackerHistoryScreen> createState() => _PackerHistoryScreenState();
@@ -19,6 +25,8 @@ class PackerHistoryScreen extends StatefulWidget {
 class _PackerHistoryScreenState extends State<PackerHistoryScreen> {
   List<PackerOrder> _allHistory = [];
   bool _loading = true;
+  bool _isFetching = false;
+  bool _pendingRefresh = false;
   String? _error;
   late String _month;
   late List<String> _monthOptions;
@@ -38,20 +46,49 @@ class _PackerHistoryScreenState extends State<PackerHistoryScreen> {
     _monthOptions = [currentMonthStr, prevMonth1, prevMonth2, 'All Time'];
     _month = currentMonthStr;
 
+    widget.refreshListenable?.addListener(_onRefreshTriggered);
+    OrderMonitorService.instance.addListener(_onRefreshTriggered);
     _fetchHistory();
   }
 
   @override
+  void didUpdateWidget(covariant PackerHistoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshListenable != widget.refreshListenable) {
+      oldWidget.refreshListenable?.removeListener(_onRefreshTriggered);
+      widget.refreshListenable?.addListener(_onRefreshTriggered);
+    }
+  }
+
+  @override
   void dispose() {
+    widget.refreshListenable?.removeListener(_onRefreshTriggered);
+    OrderMonitorService.instance.removeListener(_onRefreshTriggered);
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _fetchHistory() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  void _onRefreshTriggered() {
+    if (mounted) {
+      _loadHistory(showLoading: _allHistory.isEmpty);
+    }
+  }
+
+  Future<void> _fetchHistory() => _loadHistory(showLoading: true);
+
+  Future<void> _loadHistory({bool showLoading = true}) async {
+    if (_isFetching) {
+      _pendingRefresh = true;
+      return;
+    }
+
+    _isFetching = true;
+    if (showLoading) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
 
     try {
       final staffId = widget.user?.id ?? '';
@@ -60,6 +97,7 @@ class _PackerHistoryScreenState extends State<PackerHistoryScreen> {
       if (mounted) {
         setState(() {
           _allHistory = history;
+          _error = null;
           _loading = false;
         });
       }
@@ -69,6 +107,12 @@ class _PackerHistoryScreenState extends State<PackerHistoryScreen> {
           _error = e.toString().replaceAll('Exception: ', '');
           _loading = false;
         });
+      }
+    } finally {
+      _isFetching = false;
+      if (_pendingRefresh && mounted) {
+        _pendingRefresh = false;
+        _loadHistory(showLoading: false);
       }
     }
   }

@@ -313,4 +313,45 @@ void main() {
     monitor.removeListener(listener);
     expect(callCount, 0);
   });
+
+  test('PackerOrder.fromHistoryMap uses changed_at for history month/time and falls back cleanly', () {
+    final orderWithChangedAt = PackerOrder.fromHistoryMap(
+      orderMap: {
+        'id': 'ord-hist-1234',
+        'order_number': 'KM-HIST-1',
+        'total': 299.0,
+        'status': 'DELIVERED',
+        'order_type': 'DELIVERY',
+        'created_at': '2026-11-30T23:50:00Z',
+      },
+      historyMap: {
+        'order_id': 'ord-hist-1234',
+        'status': 'PACKED',
+        'changed_at': '2026-12-02T10:15:00Z',
+      },
+    );
+
+    expect(orderWithChangedAt.status, PackStatus.packed);
+    expect(orderWithChangedAt.createdAt?.toUtc().month, 12);
+    expect(orderWithChangedAt.createdAt?.toUtc().day, 2);
+
+    final orderWithoutChangedAt = PackerOrder.fromHistoryMap(
+      orderMap: {
+        'id': 'ord-hist-5678',
+        'order_number': 'KM-HIST-2',
+        'total': 150.0,
+        'status': 'PACKED',
+        'order_type': 'SELF_PICKUP',
+        'created_at': '2026-12-02T09:00:00Z',
+      },
+      historyMap: {
+        'order_id': 'ord-hist-5678',
+        'status': 'PACKED',
+      },
+    );
+
+    expect(orderWithoutChangedAt.status, PackStatus.packed);
+    expect(orderWithoutChangedAt.time.isNotEmpty, isTrue);
+    expect(orderWithoutChangedAt.date, isNotNull);
+  });
 }

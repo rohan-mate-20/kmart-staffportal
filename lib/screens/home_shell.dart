@@ -22,6 +22,7 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   late int _index = widget.initialIndex;
+  final ValueNotifier<int> _packerHistoryRefreshNotifier = ValueNotifier<int>(0);
 
   bool get _isPacker => widget.user.role == StaffRole.packer;
 
@@ -36,14 +37,21 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   void dispose() {
+    _packerHistoryRefreshNotifier.dispose();
     OrderMonitorService.instance.stop();
     super.dispose();
   }
 
   List<Widget> get _pages => _isPacker
       ? [
-          PackerDashboardScreen(user: widget.user),
-          PackerHistoryScreen(user: widget.user),
+          PackerDashboardScreen(
+            user: widget.user,
+            onOrderPacked: () => _packerHistoryRefreshNotifier.value++,
+          ),
+          PackerHistoryScreen(
+            user: widget.user,
+            refreshListenable: _packerHistoryRefreshNotifier,
+          ),
           ProfileScreen(user: widget.user),
         ]
       : [
@@ -62,7 +70,12 @@ class _HomeShellState extends State<HomeShell> {
         ),
         child: BottomNavigationBar(
           currentIndex: _index,
-          onTap: (value) => setState(() => _index = value),
+          onTap: (value) {
+            setState(() => _index = value);
+            if (_isPacker && value == 1) {
+              _packerHistoryRefreshNotifier.value++;
+            }
+          },
           items: [
             BottomNavigationBarItem(
               icon: const Icon(Icons.home_outlined),

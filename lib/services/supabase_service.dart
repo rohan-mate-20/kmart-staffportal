@@ -196,13 +196,20 @@ class SupabaseService {
     }
   }
 
-  /// Fetch packer history (status: PACKED, changed_by: staff.id)
+  /// Fetch packer history (status: PACKED, changed_by: staff.id or auth user)
   static Future<List<PackerOrder>> getPackerHistory(String staffId,
       [String? storeId]) async {
-    List<PackerOrder> orders = [];
+    final List<PackerOrder> orders = [];
+    final Set<String> seenOrderIds = {};
 
-    if (staffId.isNotEmpty) {
-      try {
+    try {
+      final authUserId = client.auth.currentUser?.id;
+      final changedByIds = <String>{
+        if (staffId.isNotEmpty) staffId,
+        if (authUserId != null && authUserId.isNotEmpty) authUserId,
+      }.toList();
+
+      if (changedByIds.isNotEmpty) {
         final response = await client
             .from('order_status_history')
             .select('''
@@ -255,7 +262,7 @@ class SupabaseService {
               )
             ''')
             .eq('status', 'PACKED')
-            .eq('changed_by', staffId)
+            .inFilter('changed_by', changedByIds)
             .order('changed_at', ascending: false);
 
         final historyList = List<Map<String, dynamic>>.from(response);
@@ -263,13 +270,18 @@ class SupabaseService {
           final orderMap = hist['orders'] as Map<String, dynamic>?;
           if (orderMap == null) continue;
 
-          final order = PackerOrder.fromMap(orderMap);
-          order.status = PackStatus.packed;
-          orders.add(order);
+          final order = PackerOrder.fromHistoryMap(
+            orderMap: orderMap,
+            historyMap: hist,
+          );
+          final dedupeKey = order.rawId.isNotEmpty ? order.rawId : order.id;
+          if (seenOrderIds.add(dedupeKey)) {
+            orders.add(order);
+          }
         }
-      } catch (e) {
-        debugPrint('Error fetching packer history: $e');
       }
+    } catch (e) {
+      debugPrint('Error fetching packer history: $e');
     }
 
     if (orders.isEmpty && storeId != null && storeId.isNotEmpty) {
@@ -320,15 +332,18 @@ class SupabaseService {
               )
             ''')
             .eq('store_id', storeId)
-            .eq('status', 'PACKED')
+            .inFilter('status', ['PACKED', 'OUT_FOR_DELIVERY', 'DELIVERED'])
             .order('created_at', ascending: false);
 
         final list = List<Map<String, dynamic>>.from(response);
-        orders = list.map((m) {
+        for (final m in list) {
           final order = PackerOrder.fromMap(m);
           order.status = PackStatus.packed;
-          return order;
-        }).toList();
+          final dedupeKey = order.rawId.isNotEmpty ? order.rawId : order.id;
+          if (seenOrderIds.add(dedupeKey)) {
+            orders.add(order);
+          }
+        }
       } catch (e) {
         debugPrint('Error fetching fallback packed orders: $e');
       }
